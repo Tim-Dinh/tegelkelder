@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tegelkelder</title>
+<meta name="claude:search" content="Tegelkelder is een roguelike sudoku in het Nederlands. Je daalt af door drie kelders, kiest per stap een deur met een sudoku van 4x4, 6x6 of 9x9, verzamelt relikwieën en spreuken, koopt bij de marskramer en verslaat bazen; elke fout kost een leven. Het bord bestaat uit Delfts blauwe tegels op een diepblauwe achtergrond. Ook te vinden als sudoku roguelite, kerker-sudoku of dungeon sudoku met dagelijkse uitdaging.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Eén wereld: een diepblauwe kelder waarin het bord als geglazuurd Delfts tegelveld oplicht. */
+  --kelder:#10245f;      /* muur */
+  --nis:#1a3480;         /* verhoogd vlak op de muur */
+  --inkt:#0a1640;        /* donkerste blauw, gegeven cijfers */
+  --kobalt:#2456c8;      /* penseelblauw, eigen cijfers */
+  --glazuur:#f3f5ef;     /* tegelwit */
+  --was:#c7d6f1;         /* verdunde blauwe was */
+  --voeg:#8094c4;        /* tekst op de muur */
+  --oranje:#ee7326;      /* enige accent: keuze, gevaar, levens */
+  --display:"DM Serif Display","Georgia","Times New Roman",serif;
+  --body:"Alegreya Sans","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--kelder);color:var(--glazuur);font-family:var(--body);font-size:17px;line-height:1.4;
+  background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:64px 64px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--oranje);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;text-wrap:balance;line-height:1.05}
+p{margin:0}
+#app{min-height:100%;max-width:1080px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+
+/* knoppen */
+.btn{background:var(--glazuur);color:var(--inkt);border:0;border-radius:3px;padding:10px 18px;font-weight:700;box-shadow:0 3px 0 var(--inkt)}
+.btn:hover{background:#fff}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--inkt)}
+.btn.go{background:var(--oranje);color:#fff}
+.btn.go:hover{background:#f5843c}
+.btn.ghost{background:transparent;color:var(--glazuur);box-shadow:inset 0 0 0 1.5px var(--voeg)}
+.btn.ghost:hover{background:var(--nis)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+/* bovenbalk */
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding-bottom:10px;border-bottom:1.5px solid var(--nis)}
+.bar .where{font-family:var(--display);font-size:20px;margin-right:auto}
+.pips{display:flex;gap:4px;align-items:center}
+.pip{width:14px;height:14px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--oranje);transform:rotate(45deg)}
+.pip.on{background:var(--oranje)}
+.gold{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
+.gold i{font-style:italic;color:var(--was);margin-right:2px}
+.small{font-size:15px;color:var(--voeg)}
+
+/* titel */
+.title{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:start;padding-top:16px}
+.eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:13px;font-weight:700;color:var(--was)}
+.title h1{font-size:clamp(52px,7vw,84px);margin:6px 0 14px;letter-spacing:-.01em}
+.title h1 em{color:var(--oranje);font-style:italic}
+.lede{font-size:20px;max-width:34ch;color:var(--was)}
+.hero .board{margin-top:26px;max-width:300px;transform:rotate(-3deg)}
+.setup{display:flex;flex-direction:column;gap:18px}
+.setup h2{font-size:26px}
+.classes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cls{text-align:left;background:var(--nis);border:0;border-radius:3px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.cls b{font-family:var(--display);font-weight:400;font-size:21px}
+.cls span{font-size:15px;color:var(--was)}
+.cls[aria-pressed=true]{background:var(--glazuur);color:var(--inkt)}
+.cls[aria-pressed=true] span{color:#3a4a7a}
+.cls[disabled]{opacity:.55;cursor:not-allowed}
+.stepper{display:flex;align-items:center;gap:12px}
+.stepper .n{font-family:var(--display);font-size:30px;min-width:1.4em;text-align:center}
+.stepper button{width:38px;height:38px;padding:0}
+.field{display:flex;flex-direction:column;gap:4px;font-size:15px;color:var(--was)}
+.field input{font:inherit;background:var(--inkt);color:var(--glazuur);border:1.5px solid var(--voeg);border-radius:3px;padding:8px 10px;max-width:260px}
+details{background:var(--nis);border-radius:3px;padding:10px 14px}
+summary{cursor:pointer;font-weight:700}
+details ul{margin:8px 0 2px;padding-left:20px;display:flex;flex-direction:column;gap:4px;color:var(--was)}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;font-variant-numeric:tabular-nums;color:var(--was)}
+.stats b{font-family:var(--display);font-weight:400;font-size:22px;color:var(--glazuur);margin-right:5px}
+
+/* schermkop */
+.head h2{font-size:clamp(30px,5vw,44px)}
+.head p{color:var(--was);max-width:60ch;margin-top:6px}
+
+/* deuren en kaarten */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--glazuur);color:var(--inkt);border:0;border-radius:3px;padding:18px;text-align:left;display:flex;flex-direction:column;gap:8px;position:relative;
+  background-image:radial-gradient(circle at 0 0,var(--was) 0 22px,transparent 23px),radial-gradient(circle at 100% 100%,var(--was) 0 22px,transparent 23px)}
+button.card{box-shadow:0 4px 0 var(--inkt)}
+button.card:hover{transform:translateY(-3px);box-shadow:0 7px 0 var(--inkt)}
+button.card[disabled]{opacity:.5;transform:none;cursor:not-allowed}
+.card .kind{font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--kobalt)}
+.card h3{font-size:27px}
+.card p{font-size:16px}
+.card .rew{margin-top:auto;padding-top:8px;border-top:1.5px solid var(--was);font-weight:700}
+.card .price{font-family:var(--display);font-size:22px}
+.chip{display:inline-block;border-radius:2px;padding:1px 8px;font-size:14px;font-weight:700;background:var(--oranje);color:#fff;margin-right:4px}
+.chip.blue{background:var(--kobalt)}
+.card.dim{background:var(--nis);color:var(--glazuur);background-image:none}
+.list{display:flex;flex-direction:column;gap:6px;background:var(--nis);border-radius:3px;padding:14px 16px;max-width:560px}
+.list div{display:flex;justify-content:space-between;gap:16px}
+.list .tot{border-top:1.5px solid var(--voeg);padding-top:6px;font-weight:700}
+
+/* kamer */
+.room{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.roomhead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-bottom:8px}
+.roomhead h2{font-size:28px}
+.bars{display:flex;flex-direction:column;gap:5px;margin-bottom:8px;min-height:4px}
+.meter{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;font-size:14px;color:var(--was)}
+.meter .tr{height:8px;background:var(--inkt);border-radius:2px;overflow:hidden}
+.meter .fi{height:100%;background:var(--oranje);transition:width 1s linear}
+.meter.calm .fi{background:var(--was)}
+.board{--n:9;container-type:inline-size;width:min(100%,76vh,600px);aspect-ratio:1;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr);gap:2px;background:var(--inkt);padding:5px;border-radius:3px}
+.c{position:relative;border:0;padding:0;background:var(--glazuur);color:var(--kobalt);font-family:var(--display);font-style:italic;font-size:calc(58cqw / var(--n));line-height:1;display:grid;place-items:center;min-width:0;min-height:0;
+  background-image:radial-gradient(circle at 0 0,var(--was) 0 13%,transparent 14%),radial-gradient(circle at 100% 0,var(--was) 0 13%,transparent 14%),radial-gradient(circle at 0 100%,var(--was) 0 13%,transparent 14%),radial-gradient(circle at 100% 100%,var(--was) 0 13%,transparent 14%)}
+.c.giv{color:var(--inkt);font-style:normal}
+.c.br{border-right:4px solid var(--inkt)}.c.bb{border-bottom:4px solid var(--inkt)}
+.c.dg{background-color:#e9eef8}
+.c.peer{background-color:#dde6f6}
+.c.same{background-color:var(--was)}
+.c.sel{outline:4px solid var(--oranje);outline-offset:-4px;z-index:2}
+.c.glow{box-shadow:inset 0 0 0 3px rgba(238,115,38,.4)}
+.c.hint{animation:pulse 1s ease-in-out infinite}
+.c.bad{animation:shake .35s;background-color:#f8cfb6}
+.c.fl{animation:flash .7s}
+.c.dark{background:var(--nis);color:transparent}
+.c.dark>*{visibility:hidden}
+.nt{position:absolute;inset:8%;display:grid;font-family:var(--body);font-style:normal;font-weight:500;font-size:calc(21cqw / var(--n));color:#4a5c92;line-height:1}
+.nt span{display:grid;place-items:center}
+.ru{position:absolute;inset:16%;border:2px solid #b3c3e4;pointer-events:none}
+.ru.o{border-radius:50%}
+.wr{position:absolute;left:0;right:0;bottom:4%;font-family:var(--body);font-style:normal;font-size:calc(17cqw / var(--n));color:var(--oranje);text-decoration:line-through;text-align:center;font-weight:700}
+.c>b{position:relative;font-weight:400}
+@keyframes pulse{50%{background-color:#ffd9bf}}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes flash{0%{background-color:#ffc79e}}
+.msg{min-height:1.4em;margin-top:10px;color:var(--was)}
+.ctrl{display:flex;flex-direction:column;gap:14px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{background:var(--glazuur);color:var(--inkt);border:0;border-radius:3px;font-family:var(--display);font-size:28px;padding:8px 0 4px;box-shadow:0 3px 0 var(--inkt);display:flex;flex-direction:column;align-items:center;line-height:1}
+.pad button small{font-family:var(--body);font-size:12px;color:#5a6a9a;font-weight:700;min-height:14px}
+.pad button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--inkt)}
+.pad button[disabled]{opacity:.3}
+.toggle[aria-pressed=true]{background:var(--oranje);color:#fff;box-shadow:0 3px 0 var(--inkt)}
+.ctrl h3{font-size:19px;margin-bottom:6px}
+.scrolls{display:flex;flex-direction:column;gap:6px}
+.scr{background:var(--nis);border:0;border-radius:3px;padding:8px 12px;text-align:left}
+.scr:hover{background:#24439a}
+.scr b{display:block}
+.scr span{font-size:14px;color:var(--was)}
+.streak{font-family:var(--display);font-size:22px}
+.streak span{font-family:var(--body);font-size:14px;color:var(--voeg);margin-left:6px}
+
+/* paneel */
+.veil{position:fixed;inset:0;background:rgba(6,12,40,.78);display:grid;place-items:center;padding:16px;z-index:10}
+.sheet{background:var(--kelder);border:1.5px solid var(--voeg);border-radius:4px;padding:22px;max-width:620px;width:100%;max-height:88%;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.sheet h2{font-size:30px}
+.own{display:flex;flex-direction:column;gap:8px}
+.own div b{font-family:var(--display);font-weight:400;font-size:19px;margin-right:8px}
+.own div span{color:var(--was)}
+
+@media (max-width:860px){
+  .title{grid-template-columns:1fr;gap:24px;padding-top:0}
+  .hero .board{display:none}
+  .room{grid-template-columns:1fr;gap:14px}
+  .board{width:min(100%,60vh)}
+  .pad{grid-template-columns:repeat(var(--pn,9),1fr);gap:5px}
+  .pad button{font-size:22px}
+  .roomhead h2{font-size:23px}
+}
+@media (max-width:480px){.classes{grid-template-columns:1fr}#app{padding:12px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><div class="head" style="padding-top:24px"><h2>Tegelkelder kan hier niet starten</h2>
+<p>Je bekijkt een voorvertoning van het bestand, en die voert het spel niet uit. Op een iPhone of iPad lukt dat alleen via een weblink: vraag de afzender om de link in plaats van het bestand. Op een computer open je dit bestand in een browser zoals Chrome, Safari, Edge of Firefox.</p></div></div>
+<script>
+'use strict';
+/* ============ hulpjes ============ */
+const range=n=>Array.from({length:n},(_,i)=>i);
+const pop=m=>{let c=0;while(m){m&=m-1;c++}return c};
+const ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+function mkRng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function shuffle(a,r){for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+/* ============ sudoku-motor ============ */
+const GEO={};
+function geo(N,diag){
+  const k=N+(diag?'x':'');if(GEO[k])return GEO[k];
+  const bh=N===9?3:2,bw=N===4?2:3,units=[];
+  for(let r=0;r<N;r++)units.push(range(N).map(c=>r*N+c));
+  for(let c=0;c<N;c++)units.push(range(N).map(r=>r*N+c));
+  for(let br=0;br<N/bh;br++)for(let bc=0;bc<N/bw;bc++){const u=[];for(let r=0;r<bh;r++)for(let c=0;c<bw;c++)u.push((br*bh+r)*N+bc*bw+c);units.push(u)}
+  if(diag){units.push(range(N).map(i=>i*N+i));units.push(range(N).map(i=>i*N+N-1-i))}
+  const peers=range(N*N).map(()=>new Set()),cu=range(N*N).map(()=>[]);
+  units.forEach((u,ui)=>u.forEach(c=>{cu[c].push(ui);u.forEach(d=>{if(d!==c)peers[c].add(d)})}));
+  return GEO[k]={N,bh,bw,units,peers:peers.map(s=>[...s]),cu};
+}
+function candOf(g,G,pm,i){let m=pm[i];for(const p of G.peers[i])if(g[p])m&=~(1<<(g[p]-1));return m}
+/* telt oplossingen tot limit; -1 als het budget op is */
+function solve(g,G,pm,limit,rng,out,budget){
+  const NN=G.N*G.N;let count=0,fail=false;
+  (function rec(){
+    if(++budget.n>budget.max){fail=true;return}
+    let best=-1,bm=0,bc=99;
+    for(let i=0;i<NN;i++)if(!g[i]){const m=candOf(g,G,pm,i),c=pop(m);if(c===0)return;if(c<bc){bc=c;best=i;bm=m;if(c===1)break}}
+    if(best<0){count++;if(out&&count===1)for(let i=0;i<NN;i++)out[i]=g[i];return}
+    const ds=[];for(let d=1;d<=G.N;d++)if(bm>>(d-1)&1)ds.push(d);
+    if(rng)shuffle(ds,rng);
+    for(const d of ds){g[best]=d;rec();if(fail||count>=limit)break}
+    g[best]=0;
+  })();
+  return fail?-1:count;
+}
+function genPuzzle(N,o,rng){
+  for(let attempt=0;attempt<8;attempt++){
+    const diag=!!o.diag&&attempt<5,G=geo(N,diag),NN=N*N,full=(1<<N)-1;
+    const sol=new Array(NN).fill(0);
+    if(solve(new Array(NN).fill(0),G,new Array(NN).fill(full),1,rng,sol,{n:0,max:30000})!==1)continue;
+    const rune=new Array(NN).fill(0),pm=new Array(NN).fill(full);
+    if(o.runes)for(let i=0;i<NN;i++)if(rng()<.42){rune[i]=sol[i]%2?1:2;pm[i]=(sol[i]%2?0x155:0x2AA)&full}
+    const p=sol.slice();let e=0;
+    for(const i of shuffle(range(NN),rng)){
+      if(e>=o.empties)break;
+      const d=p[i];p[i]=0;
+      if(solve(p.slice(),G,pm,2,null,null,{n:0,max:6000})===1)e++;else p[i]=d;
+    }
+    return{N,diag,sol,giv:p,rune};
+  }
+  throw new Error('geen puzzel');
+}
+
+/* ============ inhoud ============ */
+const RELICS={
+  hart:{n:'IJzeren hart',d:'+2 maximale levens.'},
+  krijt:{n:'Krijtschild',d:'De eerste fout in elke kamer kost geen leven.'},
+  kaars:{n:'Kaarsstomp',d:'Elke kamer begint met 2 extra onthulde tegels.'},
+  veer:{n:'Gouden ganzenveer',d:'+40% euro’s uit kamers.'},
+  kompas:{n:'Kompas',d:'Alle notities staan bij het begin van een kamer al ingevuld.'},
+  loep:{n:'Loep',d:'Tegels waar nog maar één cijfer past, krijgen een oranje rand.'},
+  adem:{n:'Laatste adem',d:'Eén keer per afdaling overleef je een dodelijke klap met 1 leven.'},
+  rente:{n:'Woekerboekje',d:'Na elke kamer 10% rente op je euro’s (hoogstens €12).'},
+  bloedmunt:{n:'Bloedmunt',d:'Elke fout levert €10 op.'},
+  tegelzetter:{n:'Tegelzetterstroffel',d:'Een vak voltooien levert €4 op.'},
+  lijnwerker:{n:'Schietlood',d:'Een rij of kolom voltooien onthult een willekeurige tegel (3 keer per kamer).'},
+  reeks:{n:'Rozenkrans',d:'Elke 10 goede cijfers op rij genezen 1 leven.'},
+  glas:{n:'Stroperige zandloper',d:'Alle klokken en aanvallen lopen 40% trager.'},
+  kelk:{n:'Kelk',d:'Een kamer zonder fouten geneest 1 leven.'},
+  pas:{n:'Marskramerspas',d:'Alles bij de marskramer is 25% goedkoper.'},
+  tas:{n:'Spreukentas',d:'+1 plek voor spreuken, en je krijgt er meteen een.'},
+  dobbel:{n:'Derde sleutel',d:'Bij elke keuze staat er één deur extra open.'},
+  breker:{n:'Vloekbreker',d:'+60% euro’s uit vervloekte kamers en bazen.'},
+  kanon:{n:'Glazen beurs',d:'Dubbele euro’s uit kamers, maar −2 maximale levens.'},
+  echo:{n:'Echo',d:'25% kans dat een spreuk niet verbruikt wordt.'},
+  fakkel:{n:'Eeuwige fakkel',d:'Duisternis heeft geen effect meer.'},
+  start:{n:'Vliegende start',d:'Je begint elke kamer met een reeks van 5.'}
+};
+const SCROLLS={
+  onthul:{n:'Onthulling',d:'Vult de gekozen tegel in.'},
+  regen:{n:'Cijferregen',d:'Vult 3 willekeurige tegels in.'},
+  verband:{n:'Verband',d:'Geneest 2 levens.'},
+  zegel:{n:'Zegel',d:'De volgende 2 fouten in deze kamer kosten niets.'},
+  wijzer:{n:'Wijsvinger',d:'Wijst een tegel aan die je nu kunt oplossen.'},
+  schift:{n:'Schifting',d:'Zet in elke lege tegel alle mogelijke cijfers als notitie.'},
+  slot:{n:'Slotakkoord',d:'Maakt het cijfer af dat al het vaakst op het bord staat.'},
+  stilte:{n:'Stilstand',d:'Zet alle klokken en aanvallen 60 seconden stil.'}
+};
+const CUR={
+  duister:{n:'Duisternis',d:'Je ziet alleen de rij, de kolom en het vak van de gekozen tegel.'},
+  zandloper:{n:'Tocht',d:'Je kaars brandt twee keer zo snel op.'},
+  wisser:{n:'Wisser',d:'Om de zoveel tijd verdwijnt een van je eigen cijfers.'},
+  broos:{n:'Broos',d:'Een fout kost 2 levens.'},
+  zwijgen:{n:'Zwijgplicht',d:'Geen notities, geen tellers en geen oplichtende cijfers.'},
+  tol:{n:'Tol',d:'Elke fout kost ook €12.'},
+  schraal:{n:'Schraal',d:'Er liggen minder tegels klaar.'}
+};
+const VAR={
+  diag:{n:'Kruisgewelf',d:'Ook op beide diagonalen komt elk cijfer één keer voor.'},
+  runen:{n:'Runen',d:'Een cirkel betekent oneven, een vierkant even.'}
+};
+const BOSSES=[
+  {id:'nevel',n:'De Nevelheer',cur:['duister']},
+  {id:'wisser',n:'De Wisser',cur:['wisser']},
+  {id:'zwijger',n:'De Zwijger',cur:['zwijgen']},
+  {id:'kruis',n:'De Kruisvaarder',cur:['schraal'],v:'diag'},
+  {id:'runen',n:'De Runenmeester',cur:['broos'],v:'runen'},
+  {id:'tol',n:'De Tollenaar',cur:['tol']}
+];
+const CLASSES={
+  klerk:{n:'De Klerk',d:'4 levens. Begint met de spreuk Onthulling.',hp:4,scrolls:['onthul']},
+  gokker:{n:'De Gokker',d:'3 levens, €30 en de Bloedmunt: fouten betalen uit.',hp:3,gold:30,relics:['bloedmunt'],lock:m=>m.acts>=1,how:'Versla een baas.'},
+  monnik:{n:'De Monnik',d:'3 levens en het Kompas, maar plek voor maar 2 spreuken.',hp:3,relics:['kompas'],slots:2,lock:m=>m.flawless>=5,how:'Los 5 kamers foutloos op.'},
+  schim:{n:'De Schim',d:'2 levens. Krijtschild en Vliegende start.',hp:2,relics:['krijt','start'],lock:m=>m.wins>=1,how:'Win een afdaling.'}
+};
+const DEPTH=['De gewone kelder.','Je begint met 1 leven minder.','Er liggen minder tegels klaar.','De marskramer rekent 25% meer.','Vervloekte kamers dragen twee vloeken.','Bazen vallen sneller aan.','Vanaf kelder II is elke gewone kamer vervloekt.','Het ovenvuur geneest minder.','Je begint met nog een leven minder.'];
+
+/* ============ toestand ============ */
+const KEY_M='tegelkelder.meta',KEY_R='tegelkelder.run';
+let M={runs:0,wins:0,best:0,maxDepth:0,acts:0,flawless:0,daily:{},cls:'klerk'};
+try{Object.assign(M,JSON.parse(localStorage.getItem(KEY_M)||'{}'))}catch(e){}
+let S=null;
+const ui={panel:false,cls:M.cls||'klerk',depth:0,seed:''};
+let storeOK=true;try{localStorage.setItem('tegelkelder.test','1');localStorage.removeItem('tegelkelder.test')}catch(e){storeOK=false}
+addEventListener('pagehide',()=>saveRun());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveRun()});
+function saveMeta(){try{localStorage.setItem(KEY_M,JSON.stringify(M))}catch(e){}}
+function saveRun(){try{if(!S)return;if(S.screen!=='over')localStorage.setItem(KEY_R,JSON.stringify(S));else localStorage.removeItem(KEY_R)}catch(e){}}
+function savedRun(){try{const r=JSON.parse(localStorage.getItem(KEY_R)||'null');return r&&r.v===1?r:null}catch(e){return null}}
+function rnd(){S.rs=(S.rs+0x6D2B79F5)>>>0;let t=S.rs;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const has=id=>S.relics.includes(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function gain(n){S.gold+=n;S.score+=n}
+function heal(n){S.hp=Math.min(S.maxhp,S.hp+n)}
+function damage(n,why){
+  S.hp-=n;
+  if(S.hp<=0){
+    if(has('adem')&&!S.ademUsed){S.ademUsed=true;S.hp=1;if(S.room)S.room.msg='Je Laatste adem houdt je op de been.';return}
+    S.hp=0;S.why=why||'Je levens zijn op.';finish(false);S.screen='over';
+  }
+}
+function finalScore(){return Math.round((S.score+(S.won?S.hp*25:0))*(1+.15*S.depth))}
+function finish(won){
+  const sc=finalScore();
+  if(sc>M.best)M.best=sc;
+  if(S.daily&&sc>(M.daily[S.daily]||0))M.daily[S.daily]=sc;
+  if(won){M.wins++;if(S.depth>=M.maxDepth&&M.maxDepth<8)M.maxDepth=S.depth+1}
+  saveMeta();
+}
+function drawRelics(k){
+  const pool=shuffle(Object.keys(RELICS).filter(id=>!has(id)&&!(id==='kanon'&&S.maxhp<=2)),rnd);
+  return pool.slice(0,k);
+}
+function addRelic(id){
+  S.relics.push(id);
+  if(id==='hart'){S.maxhp+=2;heal(2)}
+  if(id==='kanon'){S.maxhp=Math.max(1,S.maxhp-2);S.hp=Math.min(S.hp,S.maxhp)}
+  if(id==='tas'){S.slots++;addScroll(pick(Object.keys(SCROLLS)))}
+}
+function addScroll(id){if(S.scrolls.length<S.slots){S.scrolls.push(id);return true}gain(8);return false}
+
+function newRun(seedText,daily){
+  const c=CLASSES[ui.cls];
+  S={v:1,screen:'doors',seed:seedText,rs:hash(seedText),daily:daily||null,cls:ui.cls,depth:daily?0:ui.depth,
+    hp:c.hp,maxhp:c.hp,gold:c.gold||0,relics:[],scrolls:(c.scrolls||[]).slice(),slots:c.slots||3,
+    act:0,step:0,score:0,rooms:0,mist:0,bosses:[],doors:[],room:null,reward:null,shop:null,event:null,
+    won:false,endless:false,ademUsed:false,nextCurse:false,why:''};
+  if(S.depth>=1){S.maxhp--}
+  if(S.depth>=8){S.maxhp--}
+  S.maxhp=Math.max(1,S.maxhp);S.hp=S.maxhp;
+  (c.relics||[]).forEach(addRelic);
+  M.runs++;M.cls=ui.cls;saveMeta();
+  S.doors=makeDoors();render();
+}
+
+/* ============ deuren ============ */
+function empties(N,type,extra){
+  const a=S.act;let e;
+  if(N===4)return 10;
+  if(N===6){e=20+2*a+(S.depth>=2?1:0)+extra*2;return Math.min(e,27)}
+  e=(type==='baas'?47:43)+4*a+(S.depth>=2?2:0)+extra*3;return Math.min(e,58);
+}
+function buildDoor(type){
+  const a=S.act,d={type,seed:Math.floor(rnd()*4294967296),cur:[],v:null};
+  const curses=n=>shuffle(Object.keys(CUR),rnd).slice(0,n);
+  if(type==='kamer'){d.N=6;d.gold=10+4*a}
+  if(type==='zaal'){d.N=9;d.gold=20+6*a;d.scroll=true}
+  if(type==='vloek'){d.N=rnd()<.5?6:9;d.gold=14+5*a;d.relic=3;d.cur=curses(a>=1||S.depth>=4?2:1)}
+  if(type==='kist'){d.N=4;d.gold=0;d.relic=1}
+  if(type==='kamer'||type==='zaal'){
+    if(rnd()<.32)d.v=rnd()<.5?'diag':'runen';
+    if(a>=2||(S.depth>=6&&a>=1))d.cur=curses(1);
+  }
+  if(S.nextCurse&&d.N&&type!=='kist'){const extra=Object.keys(CUR).filter(c=>!d.cur.includes(c));d.cur.push(pick(extra))}
+  return d;
+}
+function makeDoors(){
+  const a=S.act,st=S.step,n=2+(has('dobbel')?1:0);
+  if(st===3){
+    const left=BOSSES.filter(b=>!S.bosses.includes(b.id));const b=pick(left.length?left:BOSSES);
+    return[{type:'baas',boss:b.id,N:9,seed:Math.floor(rnd()*4294967296),cur:b.cur.slice(),v:b.v||null,gold:30+8*a,relic:3}];
+  }
+  if(st===2){const d=[{type:'winkel'},{type:'vuur'}];if(n>2)d.push({type:'event'});return d}
+  const w=[['kamer',4],['zaal',2.5],['kist',1.5],['vloek',a>0||st>0?2.5:0],['event',st>0?1.5:0]].filter(x=>x[1]>0);
+  const out=[];
+  while(out.length<n&&w.length){
+    let t=rnd()*w.reduce((s,x)=>s+x[1],0),i=0;while(t>w[i][1]){t-=w[i][1];i++}
+    out.push(buildDoor(w[i][0]));w.splice(i,1);
+  }
+  S.nextCurse=false;
+  return out;
+}
+function doorInfo(d){
+  const sz=d.N?d.N+'×'+d.N:'';
+  const I={kamer:['Tegelkamer','Een klein tegelveld.'],zaal:['Grote zaal','Een volledig tegelveld.'],vloek:['Vervloekte kamer','Zwaarder, maar de buit is beter.'],
+    kist:['Schatkist','Los het slot op voor de tijd om is. Eén fout en de kist klapt dicht. Het kost geen levens.'],
+    baas:['',''],winkel:['Marskramer','Relikwieën, spreuken en verband, tegen betaling.'],vuur:['Ovenvuur','Rust uit bij de tegeloven.'],event:['Onbekende nis','Wat hier wacht, weet je pas als je binnen bent.']}[d.type];
+  let title=I[0],text=I[1],kind=sz?'Sudoku '+sz:'Rustpunt';
+  if(d.type==='baas'){title=BOSSES.find(b=>b.id===d.boss).n;text='De baas valt aan zolang je puzzelt. Elk goed cijfer drukt de aanval terug, een voltooide rij, kolom of vak breekt hem af.';kind='Baas · sudoku 9×9'}
+  if(d.type==='event')kind='Gebeurtenis';
+  const rew=[];
+  if(d.gold)rew.push('€'+d.gold);
+  if(d.scroll)rew.push('een spreuk');
+  if(d.relic===3)rew.push('keuze uit 3 relikwieën');
+  if(d.relic===1)rew.push('een relikwie');
+  return{title,text,kind,rew:rew.join(' + ')};
+}
+function tags(d){
+  return(d.v?`<span class="chip blue" title="${VAR[d.v].d}">${VAR[d.v].n}</span>`:'')+d.cur.map(c=>`<span class="chip" title="${CUR[c].d}">${CUR[c].n}</span>`).join('');
+}
+
+/* ============ kamer ============ */
+function slow(){return has('glas')?1.4:1}
+function limits(R){const s=slow();return{z:Math.round((R.N===9?420:120)*(R.cur.includes('zandloper')?.5:1)*s),w:Math.round(30*s),b:Math.round((S.depth>=5?72:90)*s),k:Math.round(35*s)}}
+function enterRoom(d){
+  const extra=(d.cur.includes('schraal')?1:0);
+  let e=empties(d.N,d.type,extra);
+  if(d.v==='diag')e+=d.N===9?3:1;
+  if(d.v==='runen')e+=d.N===9?5:2;
+  const P=genPuzzle(d.N,{diag:d.v==='diag',runes:d.v==='runen',empties:e},mkRng(d.seed));
+  const I=doorInfo(d);
+  S.room={type:d.type,name:I.title,N:d.N,diag:P.diag,v:d.v&&(d.v!=='diag'||P.diag)?d.v:null,rune:P.rune,sol:P.sol,giv:P.giv,g:P.giv.slice(),
+    notes:new Array(d.N*d.N).fill(0),wrong:new Array(d.N*d.N).fill(0),cur:d.cur.slice(),door:d,
+    sel:-1,nm:false,streak:has('start')?5:0,mistakes:0,t:0,tz:0,tw:0,tb:0,free:0,krijt:false,lw:0,pend:0,freeze:0,hint:-1,bad:-1,fl:[],msg:''};
+  const R=S.room;
+  if(d.type==='baas')S.bosses.push(d.boss);
+  if(has('kaars')&&d.N>4)revealRandom(2);
+  if(has('kompas')&&!R.cur.includes('zwijgen'))fillNotes();
+  R.fl=[];R.msg=d.type==='baas'?'Kies een tegel en vul een cijfer in. De baas wacht niet.':'Kies een tegel en vul een cijfer in.';
+  S.screen='room';render();
+}
+function G_(){return geo(S.room.N,S.room.diag)}
+function pmask(R,i){const full=(1<<R.N)-1;return R.rune[i]?((R.rune[i]===1?0x155:0x2AA)&full):full}
+function cands(i){const R=S.room;let m=pmask(R,i)&~R.wrong[i];for(const p of G_().peers[i])if(R.g[p])m&=~(1<<(R.g[p]-1));return m}
+function fillNotes(){const R=S.room;R.g.forEach((v,i)=>{if(!v)R.notes[i]=cands(i)})}
+function emptyCells(){const R=S.room;return range(R.N*R.N).filter(i=>!R.g[i])}
+function revealRandom(k){for(let j=0;j<k;j++){const e=emptyCells();if(!e.length)return;const i=e[Math.floor(Math.random()*e.length)];place(i,S.room.sol[i],false)}}
+function place(i,d,byPlayer){
+  const R=S.room,G=G_(),N=R.N;
+  R.g[i]=d;R.notes[i]=0;
+  for(const p of G.peers[i])R.notes[p]&=~(1<<(d-1));
+  for(const u of G.cu[i])if(G.units[u].every(c=>R.g[c])){
+    R.fl.push(...G.units[u]);
+    if(u>=2*N&&u<3*N&&has('tegelzetter'))gain(4);
+    if(u<2*N&&has('lijnwerker')&&R.lw<3){R.lw++;R.pend++}
+    if(R.type==='baas')R.tb=0;
+  }
+  if(byPlayer){
+    R.streak++;
+    if(R.streak%5===0)gain(2);
+    if(has('reeks')&&R.streak%10===0)heal(1);
+    if(R.type==='baas')R.tb=Math.max(0,R.tb-8);
+  }
+  while(R.pend>0){R.pend--;revealRandom(1)}
+}
+function checkWin(){if(S.screen==='room'&&S.room.g.every(x=>x))roomWin()}
+function attempt(i,d){
+  const R=S.room,bit=1<<(d-1);
+  R.bad=-1;R.fl=[];R.hint=-1;
+  if(R.wrong[i]&bit){R.msg='Dat cijfer heb je hier al geprobeerd.';return}
+  if(R.sol[i]===d){
+    place(i,d,true);
+    R.msg=R.fl.length?'Voltooid.':(R.streak>=5?'Reeks van '+R.streak+'.':'Goed.');
+    checkWin();return;
+  }
+  R.wrong[i]|=bit;R.notes[i]&=~bit;R.bad=i;R.streak=0;R.mistakes++;S.mist++;
+  if(has('bloedmunt'))gain(10);
+  if(R.type==='kist'){S.reward={title:'De kist klapt dicht',lines:[],gold:0,relics:null,note:'Eén verkeerd cijfer was genoeg. Je loopt met lege handen verder.'};S.room=null;S.screen='reward';return}
+  if(R.cur.includes('tol'))S.gold=Math.max(0,S.gold-12);
+  if(R.free>0){R.free--;R.msg='Fout, maar het zegel vangt de klap op.';return}
+  if(has('krijt')&&!R.krijt){R.krijt=true;R.msg='Fout. Je Krijtschild breekt, je levens blijven heel.';return}
+  const n=R.cur.includes('broos')?2:1;
+  R.msg='Fout: een '+d+' hoort hier niet. −'+n+(n>1?' levens.':' leven.');
+  damage(n,'Een verkeerd cijfer te veel.');
+}
+function findHint(){
+  const R=S.room,G=G_(),e=emptyCells();
+  for(const i of e)if(pop(cands(i))===1)return i;
+  for(const u of G.units)for(let d=1;d<=R.N;d++){
+    if(u.some(c=>R.g[c]===d))continue;
+    const spots=u.filter(c=>!R.g[c]&&(cands(c)>>(d-1)&1));
+    if(spots.length===1)return spots[0];
+  }
+  return e.length?e[Math.floor(Math.random()*e.length)]:-1;
+}
+function useScroll(k){
+  const R=S.room,id=S.scrolls[k];if(!R||!id)return;
+  R.bad=-1;R.fl=[];
+  if(id==='schift'&&R.cur.includes('zwijgen')){R.msg='De zwijgplicht verbiedt notities.';return}
+  if(id==='onthul'){let i=R.sel>=0&&!R.g[R.sel]?R.sel:-1;if(i<0){const e=emptyCells();i=e[Math.floor(Math.random()*e.length)]}place(i,R.sol[i],false)}
+  if(id==='regen')revealRandom(3);
+  if(id==='verband')heal(2);
+  if(id==='zegel')R.free+=2;
+  if(id==='wijzer'){R.hint=findHint();R.sel=R.hint}
+  if(id==='schift')fillNotes();
+  if(id==='slot'){
+    let best=0,bc=-1;
+    for(let d=1;d<=R.N;d++){const c=R.g.filter(x=>x===d).length;if(c<R.N&&c>bc){bc=c;best=d}}
+    if(best)range(R.N*R.N).forEach(i=>{if(!R.g[i]&&R.sol[i]===best)place(i,best,false)});
+  }
+  if(id==='stilte')R.freeze=60;
+  R.msg=SCROLLS[id].n+' gebruikt.';
+  if(has('echo')&&Math.random()<.25)R.msg+=' De echo geeft hem terug.';else S.scrolls.splice(k,1);
+  checkWin();
+}
+function roomWin(){
+  const R=S.room,d=R.door,lines=[];
+  let mult=1;
+  if(has('veer'))mult+=.4;
+  if(has('breker')&&(R.cur.length||R.type==='baas'))mult+=.6;
+  if(has('kanon'))mult*=2;
+  const par=R.N===9?480:R.N===6?150:0;
+  const base=d.gold||0,speed=par&&base?Math.round(base*.5*Math.max(0,1-R.t/par)):0,flaw=R.mistakes===0&&base?8:0;
+  if(base)lines.push(['Buit',base]);
+  if(speed)lines.push(['Snelheid',speed]);
+  if(flaw)lines.push(['Foutloos',flaw]);
+  let total=Math.round((base+speed+flaw)*mult);
+  if(mult!==1&&total)lines.push(['Relikwieën ×'+mult.toFixed(1).replace('.',','),total-(base+speed+flaw)]);
+  gain(total);
+  if(has('rente')){const r=Math.min(12,Math.floor(S.gold*.1));if(r){gain(r);lines.push(['Rente',r]);total+=r}}
+  const notes=[];
+  if(R.mistakes===0){M.flawless++;if(has('kelk')&&S.hp<S.maxhp){heal(1);notes.push('De Kelk geneest 1 leven.')}}
+  S.rooms++;S.score+=R.type==='baas'?200:50;
+  if(R.type==='baas'){M.acts++;heal(1);notes.push('Je komt op adem: +1 leven.')}
+  saveMeta();
+  let scroll=null;
+  if(d.scroll){scroll=pick(Object.keys(SCROLLS));notes.push(addScroll(scroll)?'Je vindt de spreuk '+SCROLLS[scroll].n+'.':'Je spreukentas zit vol; je verkoopt de vondst voor €8.')}
+  let relics=null;
+  if(d.relic===3)relics=drawRelics(3);
+  if(d.relic===1){const r=drawRelics(1)[0];if(r){addRelic(r);notes.push('In de kist ligt: '+RELICS[r].n+'. '+RELICS[r].d)}else{gain(30);notes.push('De kist bevat €30.')}}
+  if(relics&&!relics.length){relics=null;gain(30);notes.push('Er valt niets meer te vinden; je krijgt €30.')}
+  S.reward={title:R.type==='baas'?R.name+' is verslagen':R.type==='kist'?'De kist springt open':'Kamer opgelost',lines,gold:total,relics,note:notes.join(' ')};
+  S.room=null;S.screen='reward';
+}
+function advance(){
+  S.step++;S.reward=null;S.shop=null;S.event=null;
+  if(S.step>3){S.step=0;S.act++;if(S.act===3&&!S.won){S.won=true;finish(true);S.screen='win';return render()}}
+  S.doors=makeDoors();S.screen='doors';render();
+}
+function tick(){
+  if(!S||S.screen!=='room'||document.hidden||ui.panel)return;
+  const R=S.room,L=limits(R);let re=false;
+  R.t++;if(R.t%5===0)saveRun();
+  if(R.freeze>0){R.freeze--;if(!R.freeze)re=true}
+  else{
+    if(R.type!=='baas'&&R.type!=='kist'&&++R.tz>=L.z){R.tz=0;R.msg='De kaars is op. −1 leven. Je steekt een nieuwe aan.';damage(1,'Je kaars brandde op.');re=true}
+    if(S.screen==='room'&&R.cur.includes('wisser')&&++R.tw>=L.w){R.tw=0;const mine=range(R.N*R.N).filter(i=>R.g[i]&&!R.giv[i]);if(mine.length){const i=mine[Math.floor(Math.random()*mine.length)];R.g[i]=0;R.msg='De wisser veegt een van je cijfers weg.';re=true}}
+    if(S.screen==='room'&&R.type==='baas'&&++R.tb>=L.b){R.tb=0;R.msg=R.name+' slaat toe. −1 leven.';damage(1,R.name+' was je te snel af.');re=true}
+    if(S.screen==='room'&&R.type==='kist'&&R.t>=L.k){S.reward={title:'De kist klapt dicht',lines:[],gold:0,relics:null,note:'De tijd is om. Je loopt met lege handen verder.'};S.room=null;S.screen='reward';re=true}
+  }
+  if(re)render();else{const b=document.getElementById('bars');if(b)b.innerHTML=barsHTML()}
+}
+setInterval(tick,1000);
+
+/* ============ winkel, vuur, gebeurtenissen ============ */
+function price(p){let x=p;if(S.depth>=3)x*=1.25;if(has('pas'))x*=.75;return Math.round(x)}
+function makeShop(){
+  S.shop={relics:drawRelics(3).map(id=>({id,p:price(58+Math.floor(rnd()*30)),sold:false})),
+    scrolls:shuffle(Object.keys(SCROLLS),rnd).slice(0,2).map(id=>({id,p:price(20+Math.floor(rnd()*10)),sold:false})),
+    heal:price(30),reroll:(S.shop&&S.shop.reroll?S.shop.reroll+8:10)};
+}
+const EVENTS={
+  put:{n:'De wensput',t:'Onder een luik glinstert water. Op de bodem liggen euro’s van eerdere afdalers.',o:[
+    {l:'Gooi €15 in de put',c:()=>S.gold>=15,f(){S.gold-=15;if(rnd()<.55){const r=drawRelics(1)[0];if(r){addRelic(r);return'De put geeft iets terug: '+RELICS[r].n+'. '+RELICS[r].d}}return'Je hoort alleen een plons.'}},
+    {l:'Vis er euro’s uit (−1 leven, +€25)',f(){gain(25);damage(1,'Verdronken in de wensput.');return'Koud water, een natte mouw en een volle beurs.'}},
+    {l:'Loop door',f(){return'Je laat de put met rust.'}}]},
+  schilder:{n:'De oude plateelschilder',t:'Een schilder zit bij een kaars en beschildert tegels die niemand meer zal zien. Hij kijkt op van zijn werk.',o:[
+    {l:'Ruil een stuk van je hart (−1 maximaal leven, kies een relikwie)',c:()=>S.maxhp>1,f(){S.maxhp--;S.hp=Math.min(S.hp,S.maxhp);const r=drawRelics(3);if(r.length)S.event.relics=r;return'Hij schuift drie tegels naar je toe.'}},
+    {l:'Rust bij zijn kaars (+2 levens)',f(){heal(2);return'Je warmt je handen. De schilder werkt zwijgend verder.'}}]},
+  barst:{n:'De gebarsten tegel',t:'Achter een gebarsten tegel zit een beurs geklemd. Er staat een teken op de muur dat je niet bevalt.',o:[
+    {l:'Pak de beurs (+€30, de volgende kamers dragen een extra vloek)',f(){gain(30);S.nextCurse=true;return'De beurs is zwaar. Ergens verderop valt een deur in het slot.'}},
+    {l:'Laat liggen',f(){return'Sommige beurzen laat je beter zitten.'}}]},
+  klerk:{n:'De rondreizende klerk',t:'Een klerk met een kist vol perkament biedt zijn diensten aan.',o:[
+    {l:'Koop een spreuk voor €10',c:()=>S.gold>=10&&S.scrolls.length<S.slots,f(){S.gold-=10;const s=pick(Object.keys(SCROLLS));addScroll(s);return'Je krijgt de spreuk '+SCROLLS[s].n+'.'}},
+    {l:'Betaal met bloed (−1 leven, een spreuk)',c:()=>S.scrolls.length<S.slots,f(){const s=pick(Object.keys(SCROLLS));addScroll(s);damage(1,'De klerk nam te veel.');return'Hij prikt in je vinger en tekent ermee. Je krijgt de spreuk '+SCROLLS[s].n+'.'}},
+    {l:'Bedank en loop door',f(){return'De klerk rolt zijn perkament weer op.'}}]},
+  altaar:{n:'Het altaar van witte tegels',t:'Een altaar zonder een enkel cijfer erop. Het lijkt ergens op te wachten.',o:[
+    {l:'Offer een willekeurige relikwie (+3 maximale levens, volledig genezen)',c:()=>S.relics.length>0,f(){const i=Math.floor(rnd()*S.relics.length),id=S.relics.splice(i,1)[0];S.maxhp+=3;S.hp=S.maxhp;return RELICS[id].n+' lost op in het glazuur. Je voelt je sterker dan ooit.'}},
+    {l:'Kniel even (+1 leven)',f(){heal(1);return'Het is hier stil. Dat helpt.'}}]}
+};
+
+/* ============ weergave ============ */
+const app=document.getElementById('app');
+function topbar(){
+  const pips=range(S.maxhp).map(i=>`<span class="pip${i<S.hp?' on':''}"></span>`).join('');
+  return`<header class="bar">
+    <div class="where">${S.endless?'Eindeloos · ':''}Kelder ${ROM[S.act]||S.act+1}<span class="small"> · stap ${S.step+1} van 4${S.depth?' · diepte '+S.depth:''}</span></div>
+    <div class="pips" role="img" aria-label="${S.hp} van ${S.maxhp} levens">${pips}</div>
+    <div class="gold" aria-label="${S.gold} euro’s"><i>€</i>${S.gold}</div>
+    <button class="btn ghost" data-act="panel">Bezit (${S.relics.length})</button>
+  </header>`;
+}
+function panelHTML(){
+  const rel=S.relics.map(id=>`<div><b>${RELICS[id].n}</b><span>${RELICS[id].d}</span></div>`).join('')||'<div><span>Nog geen relikwieën.</span></div>';
+  const scr=S.scrolls.map(id=>`<div><b>${SCROLLS[id].n}</b><span>${SCROLLS[id].d}</span></div>`).join('')||'<div><span>Geen spreuken.</span></div>';
+  return`<div class="veil" data-act="panel"><div class="sheet" data-stop="1">
+    <h2>Je bezit</h2>
+    <div class="own">${rel}</div>
+    <h3>Spreuken (${S.scrolls.length} van ${S.slots})</h3><div class="own">${scr}</div>
+    <p class="small">${CLASSES[S.cls].n} · zaad ${S.seed} · score ${finalScore()} · ${S.rooms} kamers · ${S.mist} fouten. Het spel staat stil zolang dit open is.</p>
+    <div class="row"><button class="btn" data-act="panel">Verder spelen</button><button class="btn ghost" data-act="quit">Afdaling opgeven</button></div>
+  </div></div>`;
+}
+function boardHTML(R,sel,stat){
+  const N=R.N,G=geo(N,R.diag),bh=G.bh,bw=G.bw;
+  const dark=!stat&&R.cur.includes('duister')&&!has('fakkel');
+  const quiet=!stat&&R.cur.includes('zwijgen');
+  const vis=new Set();if(dark&&sel>=0){vis.add(sel);G.peers[sel].forEach(p=>vis.add(p))}
+  const peers=sel>=0?new Set(G.peers[sel]):new Set();
+  const sv=sel>=0?R.g[sel]:0;
+  const loep=!stat&&has('loep');
+  const nc=N===4?2:3;
+  let h='';
+  for(let i=0;i<N*N;i++){
+    const r=Math.floor(i/N),c=i%N,v=R.g[i];
+    let cl='c';
+    if(R.giv[i])cl+=' giv';
+    if(c%bw===bw-1&&c<N-1)cl+=' br';
+    if(r%bh===bh-1&&r<N-1)cl+=' bb';
+    if(R.diag&&(r===c||r+c===N-1))cl+=' dg';
+    let inner='';
+    if(dark&&!vis.has(i))cl+=' dark';
+    else{
+      if(i===sel)cl+=' sel';else if(peers.has(i))cl+=' peer';
+      if(!quiet&&sv&&v===sv&&i!==sel)cl+=' same';
+      if(!stat){
+        if(i===R.bad)cl+=' bad';
+        if(i===R.hint)cl+=' hint';
+        if(R.fl.includes(i))cl+=' fl';
+        if(loep&&!v&&pop(cands(i))===1)cl+=' glow';
+      }
+      if(!v&&R.rune[i])inner+=`<i class="ru ${R.rune[i]===1?'o':'e'}"></i>`;
+      if(v)inner+=`<b>${v}</b>`;
+      else if(!stat){
+        if(R.notes[i]&&!quiet){inner+=`<span class="nt" style="grid-template-columns:repeat(${nc},1fr)">`;for(let d=1;d<=N;d++)inner+=`<span>${R.notes[i]>>(d-1)&1?d:''}</span>`;inner+='</span>'}
+        if(R.wrong[i]){let w='';for(let d=1;d<=N;d++)if(R.wrong[i]>>(d-1)&1)w+=d;inner+=`<span class="wr">${w}</span>`}
+      }
+    }
+    h+=stat?`<div class="${cl}">${inner}</div>`:`<button class="${cl}" data-act="cell" data-i="${i}" aria-label="Rij ${r+1}, kolom ${c+1}${v?', '+v:', leeg'}">${inner}</button>`;
+  }
+  return`<div class="board" style="--n:${N}">${h}</div>`;
+}
+function meter(label,frac,calm){return`<div class="meter${calm?' calm':''}"><span>${label}</span><div class="tr"><div class="fi" style="width:${Math.max(0,Math.min(100,frac*100)).toFixed(1)}%"></div></div></div>`}
+function barsHTML(){
+  const R=S.room,L=limits(R);let h='';
+  if(R.freeze>0)h+=meter('Stilstand, nog '+R.freeze+' s',R.freeze/60,true);
+  if(R.type==='baas')h+=meter('Aanval van '+R.name,R.tb/L.b);
+  if(R.type!=='baas'&&R.type!=='kist')h+=meter('Kaars',1-R.tz/L.z);
+  if(R.cur.includes('wisser'))h+=meter('Wisser',R.tw/L.w);
+  if(R.type==='kist')h+=meter('Het slot, nog '+Math.max(0,L.k-R.t)+' s',1-R.t/L.k);
+  return h;
+}
+function roomHTML(){
+  const R=S.room,N=R.N,quiet=R.cur.includes('zwijgen');
+  let pad='';
+  for(let d=1;d<=N;d++){const left=N-R.g.filter(x=>x===d).length;pad+=`<button data-act="digit" data-d="${d}" ${left?'':'disabled'} aria-label="Cijfer ${d}">${d}<small>${quiet?'':left?'nog '+left:'klaar'}</small></button>`}
+  const scr=S.scrolls.map((id,k)=>`<button class="scr" data-act="scroll" data-k="${k}"><b>${SCROLLS[id].n}</b><span>${SCROLLS[id].d}</span></button>`).join('')||'<p class="small">Je hebt geen spreuken.</p>';
+  const next=5-R.streak%5;
+  return`<main class="room">
+    <section>
+      <div class="roomhead"><h2>${R.name}</h2><div>${tags({v:R.v,cur:R.cur})}</div></div>
+      <div class="bars" id="bars">${barsHTML()}</div>
+      ${boardHTML(R,R.sel,false)}
+      <p class="msg" aria-live="polite">${R.msg||''}</p>
+    </section>
+    <section class="ctrl">
+      <div class="pad" style="--pn:${N}">${pad}</div>
+      <div class="row">
+        <button class="btn ghost toggle" data-act="notes" aria-pressed="${R.nm}" ${quiet?'disabled':''}>Notities ${R.nm?'aan':'uit'}</button>
+        <div class="streak">${R.streak}<span>op rij · €2 over ${next}</span></div>
+      </div>
+      <div><h3>Spreuken</h3><div class="scrolls">${scr}</div></div>
+      <p class="small">${[R.v?VAR[R.v].n+': '+VAR[R.v].d:''].concat(R.cur.map(c=>CUR[c].n+': '+CUR[c].d)).filter(Boolean).join(' ')||'Toetsen: cijfers vullen in, pijltjes bewegen, N wisselt notities.'}</p>
+    </section>
+  </main>`;
+}
+function doorsHTML(){
+  const cards=S.doors.map((d,k)=>{const I=doorInfo(d);return`<button class="card" data-act="door" data-k="${k}">
+    <span class="kind">${I.kind}</span><h3>${I.title}</h3>
+    ${d.cur&&(d.cur.length||d.v)?`<div>${tags(d)}</div>`:''}
+    <p>${I.text}</p>
+    ${(d.cur||[]).map(c=>`<p><b>${CUR[c].n}.</b> ${CUR[c].d}</p>`).join('')}${d.v?`<p><b>${VAR[d.v].n}.</b> ${VAR[d.v].d}</p>`:''}
+    ${I.rew?`<div class="rew">Buit: ${I.rew}</div>`:''}</button>`}).join('');
+  const boss=S.step===3;
+  return`<div class="head"><h2>${boss?'De laatste deur van kelder '+ROM[S.act]:'Kies een deur'}</h2><p>${boss?'Hierachter wacht de baas. Er is geen andere weg.':S.step===2?'Even op adem komen voor de baas.':'Elke deur leidt een stap dieper. Je kunt niet terug.'}</p></div>
+  <div class="cards">${cards}</div>`;
+}
+function rewardHTML(){
+  const W=S.reward;
+  const lines=W.lines.length?`<div class="list">${W.lines.map(l=>`<div><span>${l[0]}</span><span>€${l[1]}</span></div>`).join('')}<div class="tot"><span>Samen</span><span>€${W.gold}</span></div></div>`:'';
+  const rel=W.relics?`<h3 style="font-size:24px">Kies één relikwie</h3><div class="cards">${W.relics.map(id=>`<button class="card" data-act="takeRelic" data-id="${id}"><span class="kind">Relikwie</span><h3>${RELICS[id].n}</h3><p>${RELICS[id].d}</p></button>`).join('')}</div>`:'';
+  return`<div class="head"><h2>${W.title}</h2>${W.note?`<p>${W.note}</p>`:''}</div>${lines}${rel}
+  <div class="row"><button class="btn ${W.relics?'ghost':'go'}" data-act="advance">${W.relics?'Niets meenemen':'Verder afdalen'}</button></div>`;
+}
+function shopHTML(){
+  const H=S.shop;
+  const rel=H.relics.map((x,k)=>`<button class="card" data-act="buyRelic" data-k="${k}" ${x.sold||S.gold<x.p?'disabled':''}><span class="kind">Relikwie</span><h3>${RELICS[x.id].n}</h3><p>${RELICS[x.id].d}</p><div class="rew price">${x.sold?'Verkocht':'€'+x.p}</div></button>`).join('');
+  const scr=H.scrolls.map((x,k)=>`<button class="card" data-act="buyScroll" data-k="${k}" ${x.sold||S.gold<x.p||S.scrolls.length>=S.slots?'disabled':''}><span class="kind">Spreuk</span><h3>${SCROLLS[x.id].n}</h3><p>${SCROLLS[x.id].d}</p><div class="rew price">${x.sold?'Verkocht':'€'+x.p}</div></button>`).join('');
+  return`<div class="head"><h2>De marskramer</h2><p>Hij spreidt zijn waar uit op een omgekeerde tegelkist. Je hebt €${S.gold} en ${S.scrolls.length} van ${S.slots} spreuken.</p></div>
+  <div class="cards">${rel}${scr}
+    <button class="card" data-act="buyHeal" ${S.gold<H.heal||S.hp>=S.maxhp?'disabled':''}><span class="kind">Verzorging</span><h3>Verband</h3><p>Geneest meteen 2 levens.</p><div class="rew price">€${H.heal}</div></button></div>
+  <div class="row"><button class="btn go" data-act="advance">Verder afdalen</button><button class="btn ghost" data-act="reroll" ${S.gold<H.reroll?'disabled':''}>Andere waar tonen (€${H.reroll})</button></div>`;
+}
+function campHTML(){
+  const h=S.depth>=7?1:2;
+  return`<div class="head"><h2>Het ovenvuur</h2><p>De tegeloven gloeit nog na. Je hebt tijd voor één ding.</p></div>
+  <div class="cards">
+    <button class="card" data-act="camp" data-o="heal"><span class="kind">Rusten</span><h3>Warm je op</h3><p>Geneest ${h} levens.</p></button>
+    <button class="card" data-act="camp" data-o="max"><span class="kind">Harden</span><h3>Bak een nieuw hart</h3><p>+1 maximaal leven, en 1 leven erbij.</p></button>
+    <button class="card" data-act="camp" data-o="scroll" ${S.scrolls.length>=S.slots?'disabled':''}><span class="kind">Schrijven</span><h3>Schrijf een spreuk</h3><p>Je krijgt een willekeurige spreuk.</p></button>
+  </div>`;
+}
+function eventHTML(){
+  const E=EVENTS[S.event.id];
+  if(S.event.res)return`<div class="head"><h2>${E.n}</h2><p>${S.event.res}</p></div><div class="row"><button class="btn go" data-act="eventDone">Verder</button></div>`;
+  return`<div class="head"><h2>${E.n}</h2><p>${E.t}</p></div>
+  <div class="row" style="flex-direction:column;align-items:flex-start">${E.o.map((o,k)=>`<button class="btn${k===E.o.length-1?' ghost':''}" data-act="eventPick" data-k="${k}" ${o.c&&!o.c()?'disabled':''}>${o.l}</button>`).join('')}</div>`;
+}
+function endHTML(won){
+  const sc=finalScore();
+  return`<div class="head"><p class="eyebrow">${won?'Afdaling volbracht':'Afdaling voorbij'}</p><h2>${won?'Je staat op de bodem van de kelder':'Hier houdt het op'}</h2>
+  <p>${won?'Drie kelders, drie bazen. Boven wacht het daglicht, maar onder de laatste vloer klinkt nog iets.':S.why+' Je kwam tot kelder '+(ROM[S.act]||S.act+1)+', stap '+(S.step+1)+'.'}</p></div>
+  <div class="list">
+    <div><span>Kamers opgelost</span><span>${S.rooms}</span></div><div><span>Fouten</span><span>${S.mist}</span></div>
+    <div><span>Relikwieën</span><span>${S.relics.length}</span></div><div><span>Zaad</span><span>${S.seed}</span></div>
+    <div class="tot"><span>Score${S.depth?' (diepte '+S.depth+')':''}</span><span>${sc}</span></div>
+    <div><span>Je record</span><span>${M.best}</span></div>
+  </div>
+  ${won&&S.depth<8&&M.maxDepth>S.depth?`<p>Diepte ${S.depth+1} is nu open: ${DEPTH[S.depth+1]}</p>`:''}
+  <div class="row">${won?'<button class="btn go" data-act="endless">Eindeloos verder afdalen</button>':''}<button class="btn${won?' ghost':' go'}" data-act="home">Terug naar de trap</button></div>`;
+}
+let demo=null;
+function titleHTML(){
+  if(!demo){const P=genPuzzle(6,{empties:18},mkRng(1653));demo={N:6,diag:false,rune:P.rune,giv:P.giv,g:P.giv,cur:[]}}
+  const run=savedRun(),t=today();
+  if(CLASSES[ui.cls].lock&&!CLASSES[ui.cls].lock(M))ui.cls='klerk';
+  if(ui.depth>M.maxDepth)ui.depth=M.maxDepth;
+  const cls=Object.entries(CLASSES).map(([id,c])=>{const open=!c.lock||c.lock(M);return`<button class="cls" data-act="cls" data-id="${id}" aria-pressed="${ui.cls===id}" ${open?'':'disabled'}><b>${c.n}</b><span>${open?c.d:'Op slot. '+c.how}</span></button>`}).join('');
+  return`<main class="title">
+    <div class="hero">
+      <p class="eyebrow">Roguelike sudoku</p>
+      <h1>Tegel<em>kelder</em></h1>
+      <p class="lede">Daal af door drie kelders vol Delfts blauw. Achter elke deur ligt een sudoku, de kaars brandt, elke fout kost een leven, en geen afdaling is twee keer dezelfde.</p>
+      ${boardHTML(demo,-1,true)}
+    </div>
+    <div class="setup">
+      <h2>Wie daalt er af?</h2>
+      <div class="classes">${cls}</div>
+      <div>
+        <div class="stepper"><button class="btn ghost" data-act="depth" data-d="-1" ${ui.depth<=0?'disabled':''} aria-label="Minder diep">−</button><span class="n">${ui.depth}</span><button class="btn ghost" data-act="depth" data-d="1" ${ui.depth>=M.maxDepth?'disabled':''} aria-label="Dieper">+</button><b>Diepte</b></div>
+        <p class="small" style="margin-top:6px">${ui.depth?range(ui.depth).map(i=>DEPTH[i+1]).join(' '):DEPTH[0]} ${M.maxDepth<8?'Win op diepte '+M.maxDepth+' om diepte '+(M.maxDepth+1)+' te openen.':''}</p>
+      </div>
+      <label class="field" for="seed">Zaad (laat leeg voor een willekeurige kelder)
+        <input id="seed" maxlength="16" autocomplete="off" spellcheck="false" value="${ui.seed}" placeholder="bijvoorbeeld delft1653"></label>
+      <div class="row">
+        ${run?'<button class="btn go" data-act="resume">Ga verder met je afdaling</button>':''}
+        <button class="btn${run?'':' go'}" data-act="start">Nieuwe afdaling</button>
+        <button class="btn ghost" data-act="daily">Kelder van vandaag${M.daily[t]?' (record '+M.daily[t]+')':''}</button>
+      </div>
+      <p class="small">${storeOK?'Je afdaling en je records worden automatisch in deze browser bewaard.':'Deze browser staat opslaan niet toe. Je voortgang gaat verloren als je de pagina sluit.'}</p>
+      <div class="stats"><span><b>${M.runs}</b>afdalingen</span><span><b>${M.wins}</b>gewonnen</span><span><b>${M.best}</b>record</span><span><b>${M.flawless}</b>foutloze kamers</span></div>
+      <details><summary>Hoe het werkt</summary><ul>
+        <li>Een afdaling telt drie kelders van elk vier stappen: twee keuzes, een rustpunt en een baas.</li>
+        <li>Kies een tegel en dan een cijfer. Een goed cijfer blijft staan, een fout cijfer kost een leven.</li>
+        <li>In elke kamer brandt een kaars. Is die op, dan verlies je een leven en begint een nieuwe.</li>
+        <li>Elke 5 goede cijfers op rij leveren €2 op. Snel en foutloos spelen betaalt extra.</li>
+        <li>Relikwieën werken de hele afdaling. Spreuken gebruik je één keer, tijdens een kamer.</li>
+        <li>De kelder van vandaag is voor iedereen dezelfde. Met een zaad speel je een kelder opnieuw of deel je hem.</li>
+      </ul></details>
+    </div>
+  </main>`;
+}
+function render(){
+  let h;
+  if(!S)h=titleHTML();
+  else{
+    const body={doors:doorsHTML,room:roomHTML,reward:rewardHTML,shop:shopHTML,camp:campHTML,event:eventHTML,over:()=>endHTML(false),win:()=>endHTML(true)}[S.screen]();
+    h=topbar()+body+(ui.panel?panelHTML():'');
+  }
+  app.innerHTML=h;
+  saveRun();
+}
+
+/* ============ bediening ============ */
+function randomSeed(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
+const ACT={
+  cls(d){ui.cls=d.id;render()},
+  depth(d){ui.depth=Math.max(0,Math.min(M.maxDepth,ui.depth+ +d.d));render()},
+  start(){const el=document.getElementById('seed');const s=(el?el.value:'').toLowerCase().replace(/[^a-z0-9-]/g,'');newRun(s||randomSeed(),null)},
+  daily(){newRun('dag-'+today(),today())},
+  resume(){S=savedRun();render()},
+  home(){S=null;try{localStorage.removeItem(KEY_R)}catch(e){}render()},
+  quit(){ui.panel=false;S.why='Je keerde om.';finish(S.won);S.screen='over';render()},
+  endless(){S.endless=true;S.doors=makeDoors();S.screen='doors';render()},
+  panel(){ui.panel=!ui.panel;render()},
+  door(d){
+    const D=S.doors[+d.k];
+    if(D.N)return enterRoom(D);
+    if(D.type==='winkel'){S.shop=null;makeShop();S.screen='shop'}
+    if(D.type==='vuur')S.screen='camp';
+    if(D.type==='event'){S.event={id:pick(Object.keys(EVENTS)),res:'',relics:null};S.screen='event'}
+    render();
+  },
+  cell(d){const R=S.room,i=+d.i;R.sel=R.sel===i?-1:i;R.bad=-1;R.fl=[];if(R.hint!==i)R.hint=-1;render()},
+  digit(d){input(+d.d)},
+  notes(){S.room.nm=!S.room.nm;render()},
+  scroll(d){useScroll(+d.k);render()},
+  takeRelic(d){addRelic(d.id);advance()},
+  advance(){advance()},
+  buyRelic(d){const x=S.shop.relics[+d.k];if(x.sold||S.gold<x.p)return;S.gold-=x.p;x.sold=true;addRelic(x.id);render()},
+  buyScroll(d){const x=S.shop.scrolls[+d.k];if(x.sold||S.gold<x.p||S.scrolls.length>=S.slots)return;S.gold-=x.p;x.sold=true;S.scrolls.push(x.id);render()},
+  buyHeal(){if(S.gold<S.shop.heal||S.hp>=S.maxhp)return;S.gold-=S.shop.heal;heal(2);render()},
+  reroll(){if(S.gold<S.shop.reroll)return;S.gold-=S.shop.reroll;makeShop();render()},
+  camp(d){if(d.o==='heal')heal(S.depth>=7?1:2);if(d.o==='max'){S.maxhp++;heal(1)}if(d.o==='scroll')addScroll(pick(Object.keys(SCROLLS)));advance()},
+  eventPick(d){const o=EVENTS[S.event.id].o[+d.k];if(o.c&&!o.c())return;const res=o.f();if(S.screen==='over')return render();S.event.res=res;render()},
+  eventDone(){
+    if(S.event.relics){S.reward={title:'Drie beschilderde tegels',lines:[],gold:0,relics:S.event.relics,note:''};S.event=null;S.screen='reward';return render()}
+    advance();
+  }
+};
+function input(d){
+  const R=S.room;if(!R||d>R.N)return;
+  if(R.sel<0){R.msg='Kies eerst een tegel.';return render()}
+  if(R.g[R.sel])return;
+  if(R.nm&&!R.cur.includes('zwijgen')){R.notes[R.sel]^=1<<(d-1);R.bad=-1;R.fl=[]}
+  else attempt(R.sel,d);
+  render();
+}
+app.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act],[data-stop]');
+  if(!el||el.dataset.stop||el.disabled)return;
+  const f=ACT[el.dataset.act];if(f)f(el.dataset);
+});
+app.addEventListener('input',e=>{if(e.target.id==='seed')ui.seed=e.target.value.replace(/[^a-zA-Z0-9-]/g,'')});
+addEventListener('keydown',e=>{
+  if(!S||S.screen!=='room'||e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey)return;
+  if(e.key==='Escape'){ui.panel=!ui.panel;return render()}
+  if(ui.panel)return;
+  const R=S.room,N=R.N;
+  if(e.key>='1'&&e.key<='9'){input(+e.key);e.preventDefault();return}
+  const mv={ArrowUp:-N,ArrowDown:N,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(mv){
+    e.preventDefault();
+    let i=R.sel<0?0:R.sel;const r=Math.floor(i/N),c=i%N;
+    if(R.sel>=0){if(mv===-1&&c>0)i--;if(mv===1&&c<N-1)i++;if(mv===-N&&r>0)i-=N;if(mv===N&&r<N-1)i+=N}
+    R.sel=i;R.bad=-1;R.fl=[];render();return;
+  }
+  if(e.key==='n'||e.key==='N'){ACT.notes();return}
+  if((e.key==='Backspace'||e.key==='Delete')&&R.sel>=0&&!R.g[R.sel]){R.notes[R.sel]=0;render()}
+});
+
+/* ============ start ============ */
+function boot(data){if(data&&data.v===1&&data.screen)S=data;render()}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>S||{});
+if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data||null);
+</script>
+</body>
+</html>
